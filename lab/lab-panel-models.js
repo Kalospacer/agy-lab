@@ -414,7 +414,7 @@
     }
 
     function imageControl(row) {
-      const box = el('input', { type: 'checkbox', checked: row.supportsImages === true, disabled: busy });
+      const box = el('input', { type: 'checkbox', checked: row.supportsImages !== false, disabled: busy });
       const label = txt('图片附件', 'Image attachments');
       box.addEventListener('change', () => void runBusy(txt('正在保存…', 'Saving…'), async () => {
         try {

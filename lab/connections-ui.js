@@ -242,7 +242,7 @@ function imageField(row) {
   label.className = 'check';
   const box = document.createElement('input');
   box.type = 'checkbox';
-  box.checked = row.supportsImages === true;
+  box.checked = row.supportsImages !== false;
   box.disabled = busy;
   box.onchange = () => runBusy('正在保存…', async () => {
     try {
