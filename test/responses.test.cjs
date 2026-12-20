@@ -117,7 +117,7 @@ test('streams tool calls and replays encrypted reasoning with tool results', asy
   assert.equal(received[0].path, '/v1/responses');
   assert.equal(received[0].authorization, 'Bearer provider-key');
   assert.equal(received[0].googleKey, undefined);
-  assert.deepEqual(received[0].payload.reasoning, { effort: 'high' });
+  assert.deepEqual(received[0].payload.reasoning, { effort: 'high', summary: 'auto' });
   assert.equal(received[0].payload.store, false);
   assert.equal(received[0].payload.parallel_tool_calls, undefined);
   assert.equal(received[0].payload.tools[0].parameters.properties.path.type, 'string');

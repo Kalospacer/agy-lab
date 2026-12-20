@@ -82,7 +82,7 @@ function groupsFor(connection) {
     connectionId: connection.id,
     contextTokens,
     outputTokens: outputTokensFor(connection, contextTokens),
-    ...(connection.supportsImages === true && { supportsImages: true }),
+    ...(connection.supportsImages !== false && { supportsImages: true }),
     ...(iconDetails ? { iconDetails } : {}),
   };
 

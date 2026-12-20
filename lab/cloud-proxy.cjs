@@ -64,7 +64,7 @@ function collectResponse(incoming, inventory, request, observation) {
   });
 }
 
-async function fetchExperimentCatalogue({ upstream, transport, inventory }, request, response, value) {
+async function fetchExperimentCatalogue({ upstream, transport, inventory, relayHeaders = [] }, request, response, value) {
   const project = value?.project || value?.metadata?.duetProject;
   if (typeof project !== 'string' || !project) {
     throw Object.assign(new Error('Missing Cloud Code project'), { code: 'CLOUD_CATALOGUE_PROJECT_MISSING' });
@@ -72,9 +72,11 @@ async function fetchExperimentCatalogue({ upstream, transport, inventory }, requ
 
   const target = new URL(CATALOGUE_PATH, upstream);
   const body = JSON.stringify({ project });
+  const dropped = ['content-type', 'content-encoding', 'content-length', 'x-goog-request-params', ...(relayHeaders.length ? [relayHeaders[0].toLowerCase()] : [])];
   const headers = [
     'Host', target.host,
-    ...forwardedHeaders(request.rawHeaders, ['content-type', 'content-encoding', 'content-length', 'x-goog-request-params']),
+    ...forwardedHeaders(request.rawHeaders, dropped),
+    ...relayHeaders,
     'Content-Type', 'application/json', 'Content-Length', String(Buffer.byteLength(body)),
   ];
   const controller = new AbortController();
@@ -200,13 +202,14 @@ function trackForward(inventory, request, streaming, { model, jsonParsingSkipped
   return { sample, finish, record };
 }
 
-async function forward({ upstream, transport, inventory }, request, response, { body, bodyFile, model, jsonParsingSkipped, rewrite, observation }) {
+async function forward({ upstream, transport, inventory, relayHeaders = [] }, request, response, { body, bodyFile, model, jsonParsingSkipped, rewrite, observation }) {
   // Only origin-form paths are accepted, so a request can never redirect the proxy to another host.
   const target = new URL(upstream.origin + request.url);
   const streaming = body === undefined && bodyFile === undefined;
   const { record, sample, finish } = trackForward(inventory, request, streaming, { model, jsonParsingSkipped });
   // The local HTTP server has already handled Expect: 100-continue.
-  const headers = ['Host', target.host, ...forwardedHeaders(request.rawHeaders, ['expect'])];
+  const dropped = ['expect', ...(relayHeaders.length ? [relayHeaders[0].toLowerCase()] : [])];
+  const headers = ['Host', target.host, ...forwardedHeaders(request.rawHeaders, dropped), ...relayHeaders];
   if (streaming && request.headers['transfer-encoding']) headers.push('Transfer-Encoding', 'chunked');
   const contentLength = body?.length ?? bodyFile?.size;
   if (contentLength && request.headers['content-length'] === undefined) headers.push('Content-Length', String(contentLength));
@@ -334,6 +337,7 @@ function expectProbe() {
 //   rewriteExperiments?(document, fetchCatalogue), modelPrefix? }.
 async function startCloudProxy({
   upstream, inventoryFile, external, resolveProxy, allowLoopback,
+  relayHeaders = [], ipv4Only = false,
   observeNativeCache = false,
   maxRequestBody = MAX_REQUEST_BODY,
   maxInMemoryRequestBody = Math.min(DEFAULT_SPOOL_THRESHOLD, maxRequestBody),
@@ -344,8 +348,8 @@ async function startCloudProxy({
   if (upstreamUrl.pathname !== '/' || upstreamUrl.search) throw new Error('Cloud endpoint must be an origin');
   const inventory = new Inventory(inventoryFile);
   const observe = observeNativeCache ? createNativeCacheObserver() : undefined;
-  const transport = createProxyRequestPool({ resolveProxy, allowLoopback });
-  const context = { upstream: upstreamUrl, transport, inventory };
+  const transport = createProxyRequestPool({ resolveProxy, allowLoopback, ipv4Only });
+  const context = { upstream: upstreamUrl, transport, inventory, relayHeaders };
   const externalGenerations = new Map();
   const geminiHandler = external?.gemini?.handler(inventory);
   const activeUploads = new Map();

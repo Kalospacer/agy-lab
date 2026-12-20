@@ -1,6 +1,8 @@
 'use strict';
 
 // The desktop's single Cloud Code proxy, with state in the Electron user data directory.
+const fs = require('node:fs');
+const { DIRECT } = require('./proxy-config.cjs');
 const path = require('node:path');
 const { startCloudProxy } = require('./cloud-proxy.cjs');
 const { disableAicodeRouting } = require('./orchestrator-roles.cjs');
@@ -16,6 +18,53 @@ let skippedByConnection = new Map();
 
 function skippedModelLevels(connectionId) {
   return skippedByConnection.get(connectionId);
+}
+
+function relayConfigPath() {
+  const { app } = require('electron');
+  return path.join(app.getPath('userData'), 'cloud-relay.json');
+}
+
+// 读取可选的本地中转开关；未启用或配置异常时安全回退官方上游，避免阻塞客户端启动。
+function resolveRelayConfig(officialEndpoint, configFile) {
+  const fallback = { enabled: false, upstream: officialEndpoint, relayHeaders: [], ipv4Only: false };
+  if (!configFile || !fs.existsSync(configFile)) return fallback;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  } catch (error) {
+    console.warn(`[agy-lab] Cloud Code relay config unreadable, using official endpoint.`);
+    return fallback;
+  }
+
+  if (!parsed || parsed.enabled !== true) return fallback;
+
+  let target;
+  try {
+    target = new URL(parsed.endpoint);
+  } catch {
+    console.warn('[agy-lab] Cloud Code relay endpoint invalid, using official endpoint.');
+    return fallback;
+  }
+  if (!/^https?:$/.test(target.protocol) || target.pathname !== '/' || target.search) {
+    console.warn('[agy-lab] Cloud Code relay endpoint must be an http(s) origin, using official endpoint.');
+    return fallback;
+  }
+
+  const relayHeaders = [];
+  if (typeof parsed.relayHeader === 'string' && parsed.relayHeader.trim() &&
+      typeof parsed.relaySecret === 'string' && parsed.relaySecret.trim()) {
+    const headerName = parsed.relayHeader.trim();
+    const headerValue = parsed.relaySecret.trim();
+    if (!/[\r\n]/.test(headerName) && !/[\r\n]/.test(headerValue)) {
+      relayHeaders.push(headerName, headerValue);
+    }
+  }
+
+  const ipv4Only = parsed.ipv4Only === true;
+  console.info(`[agy-lab] Cloud Code relay enabled (ipv4Only=${ipv4Only})`);
+  return { enabled: true, upstream: target.origin, relayHeaders, ipv4Only };
 }
 
 function inventoryPath() {
@@ -67,9 +116,11 @@ function geminiEnvironment(url) {
 // The proxy in front of `officialEndpoint`, started once per process.
 function sharedProxy(officialEndpoint) {
   if (!shared) {
+    const relay = resolveRelayConfig(officialEndpoint, relayConfigPath());
     const pending = startCloudProxy({
-      upstream: officialEndpoint, inventoryFile: inventoryPath(), external: nativeRoute(),
-      observeNativeCache: true,
+      upstream: relay.upstream, inventoryFile: inventoryPath(), external: nativeRoute(),
+      resolveProxy: relay.enabled ? () => [DIRECT] : undefined,
+      relayHeaders: relay.relayHeaders, ipv4Only: relay.ipv4Only, observeNativeCache: true,
     }).then(proxy => {
       if (shared === pending) activeProxy = proxy;
       return proxy;
@@ -104,4 +155,4 @@ function closeProxyOnQuit(app) {
   });
 }
 
-module.exports = { geminiModels, geminiEnvironment, sharedProxy, cloudEndpoint, inventoryPath, skippedModelLevels, closeProxyOnQuit, resetIdleSockets };
+module.exports = { geminiModels, geminiEnvironment, sharedProxy, cloudEndpoint, inventoryPath, skippedModelLevels, closeProxyOnQuit, resetIdleSockets, resolveRelayConfig };

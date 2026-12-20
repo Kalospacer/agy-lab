@@ -152,7 +152,7 @@ test('maps common AI providers to authentic light/dark model picker icons', () =
   assert.equal(iconDetailsFor({ model: 'my-local-model', baseUrl: 'https://api.example.test/v1' }), undefined);
 });
 
-test('advertises images only for opted-in external models and leaves Google models unchanged', () => {
+test('advertises images by default unless external models opt out and leaves Google models unchanged', () => {
   const official = officialCatalogue();
   const connections = [
     { id: CONNECTION_ID, model: 'o3', baseUrl: 'https://api.openai.com/v1' },
@@ -164,7 +164,7 @@ test('advertises images only for opted-in external models and leaves Google mode
   assert.equal(new Set([...variants.values()].map(variant => variant.connectionId)).size, connections.length);
   for (const [id, { connectionId }] of variants) {
     const { supportsImages, supportedMimeTypes } = catalogue.models[id];
-    const vision = connectionId === 'd'.repeat(36);
+    const vision = connectionId !== 'c'.repeat(36);
     assert.equal(supportsImages, vision, id);
     assert.equal(supportedMimeTypes['text/plain'], true, id);
     if (vision) assert.deepEqual(supportedMimeTypes, SUPPORTED_MIME_TYPES, id);

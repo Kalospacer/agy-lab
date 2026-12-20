@@ -144,10 +144,11 @@ function destroyFreeSockets(agent) {
   }
 }
 
-function createProxyRequestPool({ resolveProxy, allowLoopback = false, tlsOptions } = {}) {
+function createProxyRequestPool({ resolveProxy, allowLoopback = false, tlsOptions, ipv4Only = false } = {}) {
+  const family = ipv4Only ? { family: 4 } : {};
   const direct = {
-    'http:': new http.Agent({ keepAlive: true }),
-    'https:': new https.Agent({ keepAlive: true, ca: tlsOptions?.ca }),
+    'http:': new http.Agent({ keepAlive: true, ...family }),
+    'https:': new https.Agent({ keepAlive: true, ca: tlsOptions?.ca, ...family }),
   };
   const tunnels = new Map();
   const retired = new Set();

@@ -207,6 +207,11 @@ function toolFields(request, allowedTools) {
   };
 }
 
+function reasoningFor(effort) {
+  if (!effort) return undefined;
+  return effort === 'none' ? { effort } : { effort, summary: 'auto' };
+}
+
 // `cache` carries the prompt-cache key, callable tools for a stable tool superset,
 // and checkpointed instruction updates to insert at history boundaries.
 function requestFor(connection, request, effort, cache = {}, serviceTier) {
@@ -243,7 +248,8 @@ function requestFor(connection, request, effort, cache = {}, serviceTier) {
   } else if (cache.session && isOpencodeUrl(connection.baseUrl)) {
     payload.prompt_cache_key = cache.session;
   }
-  if (effort) payload.reasoning = { effort };
+  const reasoning = reasoningFor(effort);
+  if (reasoning) payload.reasoning = reasoning;
   if (request.generationConfig?.maxOutputTokens != null) {
     payload.max_output_tokens = request.generationConfig.maxOutputTokens;
   }
@@ -259,7 +265,8 @@ function subscriptionRequest(connection, input, effort, tools, cacheKey, service
   const payload = { model: connection.model, input, store: false, stream: true };
   const tier = requestServiceTier(connection, serviceTier);
   if (tier) payload.service_tier = tier;
-  if (effort) payload.reasoning = { effort };
+  const reasoning = reasoningFor(effort);
+  if (reasoning) payload.reasoning = reasoning;
   if (cacheKey) payload.prompt_cache_key = cacheKey;
   if (tools.tools) {
     if (singleToolCall) payload.parallel_tool_calls = false;

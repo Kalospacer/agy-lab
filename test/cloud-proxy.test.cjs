@@ -42,6 +42,22 @@ async function fixture(context, handler, external, options) {
   return { proxy, received, inventoryFile };
 }
 
+test('replaces the relay header for both experiment and catalogue requests', async context => {
+  const { proxy, received } = await fixture(context, (_, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end('{}');
+  }, { matches: () => false, rewriteExperiments: (_, catalogue) => catalogue() },
+  { relayHeaders: ['X-Test-Relay', 'configured'], ipv4Only: true });
+  const response = await fetch(proxy.url + '/v1internal:listExperiments', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-test-relay': 'incoming' },
+    body: JSON.stringify({ project: 'test' }),
+  });
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.deepEqual(received.map(row => row.url), ['/v1internal:listExperiments', '/v1internal:fetchAvailableModels']);
+  for (const row of received) assert.equal(row.headers['x-test-relay'], 'configured');
+});
+
 test('forwards requests unchanged and streams responses back', async context => {
   const { proxy, received } = await fixture(context, (_request, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream', 'x-upstream': 'yes' });
